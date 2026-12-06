@@ -6,5 +6,6 @@
     <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
     <ProjectReference Include="../LunchMoney.Core/LunchMoney.Core.csproj" />
+    <ProjectReference Include="../Linux.SecretService/Linux.SecretService.csproj" />
   </ItemGroup>
 </Project>

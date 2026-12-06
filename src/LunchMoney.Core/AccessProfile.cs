@@ -17,4 +17,4 @@ public sealed record SharedAccount(string Alias, AccountType Type, int Id, bool 
     }
 }
 
-public sealed record AccessProfile(long BudgetId, IReadOnlyList<SharedAccount> Accounts);
+public sealed record AccessProfile(long BudgetId, IReadOnlyList<SharedAccount> Accounts, string Name);

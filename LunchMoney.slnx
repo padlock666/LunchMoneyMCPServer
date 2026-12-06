@@ -1,10 +1,12 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Linux.SecretService/Linux.SecretService.csproj" />
     <Project Path="src/LunchMoney.Api/LunchMoney.Api.csproj" />
     <Project Path="src/LunchMoney.Core/LunchMoney.Core.csproj" />
     <Project Path="src/LunchMoney.Mcp/LunchMoney.Mcp.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/LunchMoney.TestHost/LunchMoney.TestHost.csproj" />
     <Project Path="tests/LunchMoney.Tests/LunchMoney.Tests.csproj" />
   </Folder>
 </Solution>

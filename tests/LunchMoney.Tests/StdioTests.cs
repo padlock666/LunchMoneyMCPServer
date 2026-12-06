@@ -1,5 +1,5 @@
 using System.Text.Json;
-using LunchMoney.Mcp;
+using LunchMoney.TestHost;
 using ModelContextProtocol.Client;
 using Shouldly;
 using Xunit;
@@ -15,7 +15,7 @@ public sealed class StdioTests
         var transport = new StdioClientTransport(new()
         {
             Command = "dotnet",
-            Arguments = [typeof(LunchMoneyTools).Assembly.Location]
+            Arguments = [typeof(FixtureHost).Assembly.Location]
         });
         await using var client = await McpClient.CreateAsync(transport, cancellationToken: timeout.Token);
         var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);

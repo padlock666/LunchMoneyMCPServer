@@ -12,7 +12,9 @@ public sealed record TransactionPage(
 
 public sealed class QueryException(string message) : Exception(message);
 
-public sealed class TransactionReader(AccessProfile profile, ILunchMoneyApi api)
+public delegate Task<string> ReadToken(CancellationToken cancellationToken);
+
+public sealed class TransactionReader(AccessProfile profile, ILunchMoneyApi api, ReadToken readToken)
 {
     public AccountList ListAccounts() =>
         new(profile.Accounts.Select(a => new AccountView(a.Alias, a.Fields)).ToArray());
@@ -30,25 +32,29 @@ public sealed class TransactionReader(AccessProfile profile, ILunchMoneyApi api)
         if (limit is < 1 or > 100 || offset < 0)
             throw new QueryException("Use a limit of 1 to 100 and a nonnegative offset.");
 
-        var identity = await api.GetIdentityAsync(cancellationToken);
+        var token = await readToken(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var identity = await api.GetIdentityAsync(token, cancellationToken);
         if (identity?.AccountId != profile.BudgetId)
             throw new QueryException("Budget unavailable.");
 
         int? manualId = account.Type == AccountType.Manual ? account.Id : null;
         int? plaidId = account.Type == AccountType.Plaid ? account.Id : null;
+        cancellationToken.ThrowIfCancellationRequested();
         var page = await api.GetTransactionsAsync(startDate, endDate, manualId, plaidId,
-            uncategorizedOnly ? 0 : null, limit, offset, cancellationToken);
+            uncategorizedOnly ? 0 : null, limit, offset, token, cancellationToken);
         if (page?.Transactions is not { } rows || rows.Length > limit
             || (page.HasMore && (rows.Length == 0 || offset > int.MaxValue - rows.Length)))
             throw InvalidPage();
 
+        cancellationToken.ThrowIfCancellationRequested();
         var results = new List<Dictionary<string, object?>>(rows.Length);
         foreach (var row in rows)
         {
             if (row is null || row.ManualAccountId != manualId || row.PlaidAccountId != plaidId
                 || row.IsPending || row.IsGroupParent || row.IsSplitParent || row.Date < start || row.Date > end
                 || (uncategorizedOnly && row.CategoryId is not null)
-                || row.Payee is null || string.IsNullOrEmpty(row.Currency)
+                || row.Payee is null || row.Currency is not { Length: 3 } || !row.Currency.All(char.IsAsciiLetterLower)
                 || !decimal.TryParse(row.Amount, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
                     CultureInfo.InvariantCulture, out _))
                 throw InvalidPage();

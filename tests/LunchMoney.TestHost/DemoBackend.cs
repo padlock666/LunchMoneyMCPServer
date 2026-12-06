@@ -4,9 +4,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Web;
 
-namespace LunchMoney.Mcp;
+namespace LunchMoney.TestHost;
 
-/// <summary>In-memory HTTP endpoint used while the live credential and profile boundary is being built.</summary>
+/// <summary>Synthetic API transport for stdio integration tests.</summary>
 internal sealed class DemoBackend : HttpMessageHandler
 {
     internal const string Token = "synthetic-demo-token";

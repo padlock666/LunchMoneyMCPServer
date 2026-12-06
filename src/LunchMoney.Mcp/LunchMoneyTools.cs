@@ -1,4 +1,7 @@
 using System.ComponentModel;
+using System.Net;
+using Linux.SecretService;
+using Refit;
 using LunchMoney.Core;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
@@ -34,9 +37,31 @@ public sealed class LunchMoneyTools(TransactionReader reader)
         {
             throw new McpException(ex.Message);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+        catch (Exception) when (timeout.IsCancellationRequested)
         {
             throw new McpException("Request timed out.");
+        }
+        catch (SecretUnavailableException)
+        {
+            throw new McpException("Credential unavailable.");
+        }
+        catch (ApiException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            var retry = ex.Headers?.RetryAfter;
+            var delay = retry?.Delta ?? retry?.Date - DateTimeOffset.UtcNow;
+            var message = delay?.TotalSeconds is >= 0 and <= int.MaxValue
+                ? $"Rate limited. Retry after {(int)Math.Ceiling(delay.Value.TotalSeconds)} seconds."
+                : "Rate limited.";
+            throw new McpException(message);
+        }
+        catch (Exception)
+        {
+            // HTTP, native and deserialization exceptions can include private upstream data.
+            throw new McpException("Upstream request failed.");
         }
     }
 }

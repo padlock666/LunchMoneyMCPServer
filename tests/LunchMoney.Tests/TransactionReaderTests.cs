@@ -11,14 +11,14 @@ namespace LunchMoney.Tests;
 public sealed class TransactionReaderTests
 {
     private static readonly AccessProfile Profile = new(7,
-        [new("shared", AccountType.Plaid, 42, Amount: false, Payee: false, Category: false)]);
+        [new("shared", AccountType.Plaid, 42, Amount: false, Payee: false, Category: false)], "test");
 
     [Fact]
     public async Task Refit_sends_only_scoped_GETs_and_projects_only_the_date()
     {
         using var backend = new RecordingBackend();
         using var http = Client(backend);
-        var reader = new TransactionReader(Profile, LunchMoneyClient.Create(http));
+        var reader = new TransactionReader(Profile, LunchMoneyClient.Create(http), _ => Task.FromResult("fake-token"));
         var result = await Query(reader);
         result.Transactions.Single().Keys.ShouldBe(["date"]);
         backend.Requests.Select(r => r.Method).ShouldBe([HttpMethod.Get, HttpMethod.Get]);
@@ -51,7 +51,8 @@ public sealed class TransactionReaderTests
     {
         using var backend = new RecordingBackend();
         using var http = Client(backend);
-        var reader = new TransactionReader(Profile, LunchMoneyClient.Create(http));
+        var reader = new TransactionReader(Profile, LunchMoneyClient.Create(http),
+            _ => throw new InvalidOperationException("Denied queries must not access the credential."));
         await Should.ThrowAsync<QueryException>(() =>
             reader.ReadAsync(alias, start, "2026-01-31", filter, limit, offset, default));
         backend.Requests.ShouldBeEmpty();
@@ -64,7 +65,7 @@ public sealed class TransactionReaderTests
     {
         using var backend = new RecordingBackend(budget, account);
         using var http = Client(backend);
-        var reader = new TransactionReader(Profile, LunchMoneyClient.Create(http));
+        var reader = new TransactionReader(Profile, LunchMoneyClient.Create(http), _ => Task.FromResult("fake-token"));
         var error = await Should.ThrowAsync<QueryException>(() => Query(reader));
         error.Message.ShouldBe(message);
         backend.Requests.Count.ShouldBe(count);
@@ -74,7 +75,7 @@ public sealed class TransactionReaderTests
         reader.ReadAsync("shared", "2026-01-01", "2026-01-31", false, 50, 0, default);
 
     private static HttpClient Client(HttpMessageHandler handler) =>
-        new(handler, disposeHandler: false) { BaseAddress = new Uri("https://api.lunchmoney.dev") };
+        new(new ReadOnlyApiHandler(handler)) { BaseAddress = new Uri("https://api.lunchmoney.dev") };
 
     private sealed class RecordingBackend(int budget = 7, int account = 42) : HttpMessageHandler
     {
