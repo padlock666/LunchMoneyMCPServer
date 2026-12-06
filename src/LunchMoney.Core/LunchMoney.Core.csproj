@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../LunchMoney.Api/LunchMoney.Api.csproj" />
+  </ItemGroup>
+</Project>

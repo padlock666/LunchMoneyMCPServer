@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Refit" Version="17.1.0" />
+  </ItemGroup>
+</Project>
