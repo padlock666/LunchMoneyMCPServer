@@ -8,4 +8,8 @@
     <ProjectReference Include="../LunchMoney.Core/LunchMoney.Core.csproj" />
     <ProjectReference Include="../Linux.SecretService/Linux.SecretService.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../deploy/linux/*" Link="deploy/%(Filename)%(Extension)"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
 </Project>

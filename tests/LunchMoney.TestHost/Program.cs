@@ -15,9 +15,24 @@ var profile = new AccessProfile(DemoBackend.BudgetId,
 ReadToken readToken = args is ["keyring"]
     ? token => KeyringToken.ReadAsync(profile.Name, token)
     : _ => Task.FromResult(DemoBackend.Token);
-await ServerHost.RunAsync(profile, readToken, new DemoBackend());
+HttpMessageHandler backend = args is ["hold-transaction"] ? new HeldTransaction() : new DemoBackend();
+await ServerHost.RunAsync(profile, readToken, backend);
 
 namespace LunchMoney.TestHost
 {
     public static class FixtureHost;
+
+    internal sealed class HeldTransaction() : DelegatingHandler(new DemoBackend())
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri!.AbsolutePath == "/v2/transactions")
+            {
+                Console.Error.WriteLine("fixture-read-started");
+                using var observed = token.Register(() => Console.Error.WriteLine("fixture-read-cancelled"));
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            }
+            return await base.SendAsync(request, token);
+        }
+    }
 }

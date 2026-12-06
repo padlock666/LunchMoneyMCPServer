@@ -1,15 +1,38 @@
-# Configuration
+# Linux configuration
 
-Build with the .NET 10 SDK. On Linux, the test suite uses libsecret, GNOME Keyring, D-Bus, `gdbus`, and `secret-tool`. It starts a disposable keyring and uses a fake Lunch Money API.
+The tested setup uses Ubuntu 24.04 x86-64, systemd, sudo, and GNOME Keyring. Use a separate administrator login for installation. The Unix account running Codex should have only the launcher grant described below.
+
+## Publish and install
+
+From an administrator-trusted checkout, use the .NET 10 SDK to publish a self-contained executable.
 
 ```sh
-dotnet build -c Release
-dotnet test -c Release --no-build
+dotnet publish src/LunchMoney.Mcp -c Release -r linux-x64 --self-contained true \
+  -p:PublishSingleFile=true -o artifacts/linux-x64
 ```
 
-## Access profile
+Copy the resulting directory to the target machine. From inside that trusted release directory, create the service identity and grant launcher access to the intended Codex login. Replace `YOUR_CODEX_LOGIN` with that login name.
 
-Install `profile.json` beside `LunchMoney.Mcp.dll`. Restart the server after editing it. Replace the sample IDs with the budget's `/me.account_id` and the shared financial account's ID.
+```sh
+sudo apt install gnome-keyring libsecret-tools dbus-user-session libglib2.0-bin
+sudo groupadd --system lunchmoney-clients
+sudo useradd --system --user-group --create-home --home-dir /var/lib/lunchmoney-mcp \
+  --shell /usr/sbin/nologin lunchmoney-mcp
+sudo chmod 0700 /var/lib/lunchmoney-mcp
+sudo usermod -aG lunchmoney-clients YOUR_CODEX_LOGIN
+sudo loginctl enable-linger lunchmoney-mcp
+sudo systemctl start "user@$(id -u lunchmoney-mcp).service"
+sudo install -d -m 0755 /opt/lunchmoney-mcp /usr/local/libexec
+sudo install -m 0755 LunchMoney.Mcp /opt/lunchmoney-mcp/
+sudo install -m 0755 deploy/lunchmoney-mcp-launch deploy/lunchmoney-mcp-unlock /usr/local/libexec/
+sudo visudo -cf deploy/lunchmoney-mcp.sudoers && \
+  sudo install -m 0440 deploy/lunchmoney-mcp.sudoers /etc/sudoers.d/lunchmoney-mcp
+sudo visudo -c
+```
+
+## Profile and credential
+
+Create `profile.json` with the expected budget's `/me.account_id` and the financial accounts Codex may see. Use `manual` or `plaid`. Dates are always visible. Optional fields are `amount` (includes currency), `payee`, and `category_id`.
 
 ```json
 {
@@ -21,18 +44,29 @@ Install `profile.json` beside `LunchMoney.Mcp.dll`. Restart the server after edi
 }
 ```
 
-Use `manual` or `plaid` for the account type. Every shared account exposes dates. The optional fields are `amount` (includes currency), `payee`, and `category_id`. An empty fields list shares dates only.
-
-## Credential
-
-In the dedicated service identity's local D-Bus session, unlock its keyring and enter the token at the prompt. The profile attribute must match the name in the file.
+Install the profile, unlock the service keyring, and enter the Lunch Money token at the `secret-tool` prompt. Use the profile's name as the final argument.
 
 ```sh
-secret-tool store --label='Lunch Money' application lunchmoney-mcp profile household
+sudo install -o root -g lunchmoney-mcp -m 0640 profile.json /opt/lunchmoney-mcp/profile.json
+sudo -H -u lunchmoney-mcp /usr/local/libexec/lunchmoney-mcp-unlock
+sudo -H -u lunchmoney-mcp env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u lunchmoney-mcp)/bus" \
+  secret-tool store --label='Lunch Money' application lunchmoney-mcp profile household
 ```
 
-The server requires exactly one matching, unlocked item. Each transaction query retrieves the current token and checks its budget. Changing the stored token takes effect on the next query.
+The unlock helper starts a headless keyring in the service user's systemd session and masks that user's desktop keyring units. Run it again after reboot or locking. Rotation takes effect on the next query. Profile changes take effect when the MCP process restarts.
 
-## Launch
+## Connect Codex
 
-The server runs as `dotnet /absolute/install/path/LunchMoney.Mcp.dll` over stdio. Personal-budget deployment requires the protected service identity, installation directory, and fixed launcher described in the [design](DESIGN.md). Launcher and isolation verification are scheduled for phase 3.
+Start a fresh login for the group membership to take effect. As the Codex user, register the fixed stdio command.
+
+```sh
+codex mcp add lunchmoney -- /usr/bin/sudo -n -u lunchmoney-mcp -- /usr/local/libexec/lunchmoney-mcp-launch
+```
+
+Start a new Codex session and call `list_accounts` to verify the configured aliases and field grants. [Usage](USAGE.md)
+
+## Verification
+
+Run the automated suite with `dotnet test -c Release`. Deployment was tested in a disposable Ubuntu 24.04.5 guest with Codex CLI 0.174.0-alpha.17. The [Codex deployment test](tests/deployment/codex-smoke.py) called both tools against a synthetic HTTPS API through the installed production binary and read two pages. Cancelling an in-flight MCP call closed the upstream request within four seconds, and the same session accepted another call.
+
+The client's only sudo grant was the argument-free launcher. Checks confirmed that the service used the expected UID, executable, working directory, and clean environment. The client could neither modify the install paths nor access the profile, keyring, service bus, or server memory. The guest used synthetic credentials throughout.

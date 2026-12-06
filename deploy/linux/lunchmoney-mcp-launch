@@ -1,0 +1,22 @@
+#!/bin/dash
+set -eu
+
+if [ "$#" -ne 0 ]; then
+    echo 'The launcher takes no arguments.' >&2
+    exit 2
+fi
+service_uid=$(/usr/bin/id -u lunchmoney-mcp)
+if [ "$(/usr/bin/id -u)" != "$service_uid" ] || [ "$service_uid" -eq 0 ]; then
+    echo 'The launcher requires the lunchmoney-mcp service account.' >&2
+    exit 1
+fi
+
+umask 077
+ulimit -c 0
+cd /opt/lunchmoney-mcp
+exec /usr/bin/env -i \
+    PATH=/usr/bin:/bin LANG=C.UTF-8 HOME=/var/lib/lunchmoney-mcp \
+    XDG_RUNTIME_DIR="/run/user/$service_uid" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$service_uid/bus" \
+    DOTNET_EnableDiagnostics=0 \
+    /opt/lunchmoney-mcp/LunchMoney.Mcp

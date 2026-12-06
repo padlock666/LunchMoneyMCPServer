@@ -9,6 +9,36 @@ namespace LunchMoney.Tests;
 public sealed class StdioTests
 {
     [Fact]
+    public async Task Cancelling_a_stdio_call_reaches_HTTP_and_keeps_the_session_usable()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var transport = new StdioClientTransport(new()
+        {
+            Command = "dotnet",
+            Arguments = [typeof(FixtureHost).Assembly.Location, "hold-transaction"],
+            StandardErrorLines = line =>
+            {
+                if (line == "fixture-read-started") started.TrySetResult();
+                if (line == "fixture-read-cancelled") cancelled.TrySetResult();
+            }
+        });
+        await using var client = await McpClient.CreateAsync(transport, cancellationToken: deadline.Token);
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        var call = client.CallToolAsync("list_transactions", new Dictionary<string, object?>
+        {
+            ["account"] = "groceries", ["start_date"] = "2026-01-01", ["end_date"] = "2026-01-31"
+        }, cancellationToken: request.Token).AsTask();
+        await started.Task.WaitAsync(deadline.Token);
+        request.Cancel();
+        await Should.ThrowAsync<OperationCanceledException>(() => call);
+        await cancelled.Task.WaitAsync(deadline.Token);
+        var accounts = await client.CallToolAsync("list_accounts", cancellationToken: deadline.Token);
+        accounts.IsError.ShouldNotBe(true);
+    }
+
+    [Fact]
     public async Task Discovers_tools_and_queries_synthetic_transactions_across_pages()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));

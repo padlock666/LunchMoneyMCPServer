@@ -1,0 +1,36 @@
+#!/bin/dash
+# Operator command. Only the stdio launcher belongs in sudoers.
+set -eu
+umask 077
+ulimit -c 0
+service_uid=$(/usr/bin/id -u lunchmoney-mcp)
+if [ "$#" -ne 0 ] || [ "$(/usr/bin/id -u)" != "$service_uid" ]; then
+    echo 'Run as lunchmoney-mcp without arguments.' >&2
+    exit 2
+fi
+export HOME=/var/lib/lunchmoney-mcp PATH=/usr/bin:/bin
+cd "$HOME"
+export XDG_RUNTIME_DIR="/run/user/$service_uid"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+# This headless service account starts one daemon with the password on stdin.
+systemctl --user mask --now gnome-keyring-daemon.service gnome-keyring-daemon.socket
+scope=lunchmoney-keyring.scope
+unlocked() {
+    state=$(gdbus call --session --dest org.freedesktop.secrets \
+        --object-path /org/freedesktop/secrets/collection/login \
+        --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked) &&
+        [ "$state" = '(<false>,)' ]
+}
+if systemctl --user is-active --quiet "$scope"; then
+    unlocked && exit 0
+    systemctl --user stop "$scope"
+fi
+keyring_password=$(systemd-ask-password --timeout=0 'Service login keyring password:')
+[ -n "$keyring_password" ] || exit 1
+printf '%s' "$keyring_password" | systemd-run --user --scope --quiet --collect --unit=lunchmoney-keyring \
+    /usr/bin/gnome-keyring-daemon --daemonize --unlock --components=secrets >/dev/null
+unset keyring_password
+gdbus wait --session --timeout 10 org.freedesktop.secrets && unlocked && exit 0
+systemctl --user stop "$scope"
+echo 'Login keyring is unavailable.' >&2
+exit 1

@@ -1,0 +1,4 @@
+# The empty argument string limits the grant to the no-argument invocation.
+Cmnd_Alias LUNCHMONEY_STDIO = /usr/local/libexec/lunchmoney-mcp-launch ""
+Defaults!LUNCHMONEY_STDIO env_reset, !use_pty, !log_input, !log_output
+%lunchmoney-clients ALL=(lunchmoney-mcp) NOPASSWD: NOSETENV: LUNCHMONEY_STDIO
