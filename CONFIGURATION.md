@@ -30,6 +30,17 @@ sudo visudo -cf deploy/lunchmoney-mcp.sudoers && \
 sudo visudo -c
 ```
 
+## Get a Lunch Money API key
+
+Lunch Money calls API keys **access tokens**. To create one:
+
+1. Sign in to Lunch Money and select the budget account this server should read using the account switcher in the upper-right corner.
+2. Open **Settings → Developers**, or go directly to the [Developers page](https://my.lunchmoney.app/developers).
+3. Enter a descriptive label, such as `Lunch Money MCP`, and a reason for using the API, then request a new access token.
+4. Copy the token when it appears; Lunch Money only shows it when it is created. Store it in the service keyring using the `secret-tool` prompt in the next section.
+
+Tokens belong to the selected budget account. Use that same budget for the profile's `budget_id`. Keep the token out of `profile.json`, command arguments, and source control. You can revoke it on the Developers page. See Lunch Money's [official access token guide](https://developers.lunchmoney.app/getting-started#getting-an-access-token).
+
 ## Profile and credential
 
 Create `profile.json` with the expected budget's `/me.account_id` and the financial accounts Codex may see. Use `manual` or `plaid`. Dates are always visible. Optional fields are `amount` (includes currency), `payee`, and `category_id`.
